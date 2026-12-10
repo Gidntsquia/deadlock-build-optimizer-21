@@ -312,14 +312,6 @@ p {
   color: #3a2600;
 }
 
-.insight h3 {
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--accent);
-  margin-bottom: 4px;
-}
-
 .section-title {
   font-size: 1.05rem;
   font-weight: 800;
@@ -577,19 +569,6 @@ p {
   border-radius: 3px;
   background: #171310;
   color: #fff;
-}
-
-.rows > li.you-marker {
-  grid-column: 1 / -1;
-  display: block;
-  padding: 5px 8px;
-  border-top: 2px dashed var(--accent);
-  border-bottom: 2px dashed var(--accent);
-  background: rgba(30, 24, 16, 0.6);
-  color: var(--accent);
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-align: center;
 }
 
 /* ---------- sheets ---------- */

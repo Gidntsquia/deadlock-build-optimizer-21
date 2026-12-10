@@ -38,7 +38,6 @@ All under `public/data/` (17 MB), read by the app at runtime; the app makes no o
 | `img/` | item, hero and ability images, downloaded so the app works offline |
 | `validation/zergggy-infernus-matches.json` | Zergggy's full Infernus match list (496 matches, 403 of them real matchmaking) |
 | `validation/zergggy-infernus-purchases.json` | item purchases with timestamps from his 30 most recent real-matchmaking Infernus matches |
-| `user/match-history.json` | 702 standard-mode matches of account 267836488 |
 | `meta.json` | fetch time and counts |
 
 ## Scoring function
@@ -94,10 +93,6 @@ Result on the included snapshot:
 
 Read this as "how well did the generator do". The weights were fixed before any agreement number was computed and have not been changed since. The main misses are his defensive and anti-heal picks (Healbane, Spirit Shielding, Grit, Toxic Bullets, Escalating Exposure, Warp Stone), which the stat-price model undervalues. The app shows a core / not-core badge on every Infernus item, the agreement per build, and the full core list with hits and misses.
 
-## Personalization
-
-Code: `src/personal/insight.ts`. From the user's own match history it takes the median match length and final soul count on the selected hero (all heroes if fewer than 10 matches on it) and shows a "Your games" card: how many of the build's purchases a typical game of yours pays for, with a marker in the buy list where the money usually runs out. It annotates the build; it does not change the picks.
-
 ## Judgment calls
 
 1. **Assets host.** The spec's `assets.deadlock-api.com` does not resolve. The same data is served at `https://api.deadlock-api.com/v1/assets/...`, which is what the script uses.
@@ -114,7 +109,7 @@ Code: `src/personal/insight.ts`. From the user's own match history it takes the 
 12. **Stat prices, phase budgets, phase windows and the kit clamps** are hand-set estimates from shop prices and normal game pacing. None were tuned against any player's matches.
 13. **16 purchases per build** (5 + 5 + 6), above the required 12, so the late game is covered.
 14. **Validation is Infernus-only.** Other heroes show "Infernus only" instead of badges.
-15. **Personalization annotates only**, to keep it light and keep the generator's inputs purely aggregate.
+15. **No personalization.** The spec's "your games" insight was built and then removed at the owner's request, together with the match-history snapshot it read. The app now uses no individual player's data except Zergggy's, and that only for validation.
 16. **Images are stored locally** (2 of 457 failed to download; the app falls back to the remote URL for those when online).
 17. **Statlocker** was not accessed.
 18. **Clock times** in the app are shown in US Eastern time.

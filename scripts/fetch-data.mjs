@@ -5,7 +5,7 @@
 // Sources (all free, no key):
 //   https://api.deadlock-api.com/v1/assets/...      item catalog, heroes, abilities, weapons
 //   https://api.deadlock-api.com/v1/analytics/...   aggregate item / ability-order / pair stats
-//   https://api.deadlock-api.com/v1/players/...     match histories (Zergggy, the user)
+//   https://api.deadlock-api.com/v1/players/...     match history (Zergggy)
 //   https://api.deadlock-api.com/v1/matches/...     Zergggy's per-match item purchases
 //
 // Rate limits: analytics calls run one at a time with a pause between them, the
@@ -19,7 +19,6 @@ const API = 'https://api.deadlock-api.com';
 const OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'data');
 
 const ZERGGGY_ID = 35187362;
-const USER_ID = 267836488;
 const VALIDATION_HERO_ID = 1; // Infernus
 const ZERGGGY_SAMPLE = 30;
 const HIGH_RANK_MIN_BADGE = 91; // Oracle 1 and above (tier 9, subtier 1)
@@ -257,7 +256,7 @@ async function main() {
   const started = Date.now();
   await mkdir(OUT, { recursive: true });
 
-  log('1/6 assets: item catalog, heroes, abilities, weapons');
+  log('1/5 assets: item catalog, heroes, abilities, weapons');
   const [rawItems, rawHeroes, rawAbilities, rawWeapons] = await Promise.all([
     getJson(`${API}/v1/assets/items/by-type/upgrade`),
     getJson(`${API}/v1/assets/heroes`),
@@ -276,7 +275,7 @@ async function main() {
   const shopable = items.filter((i) => i.shopable).length;
   log(`   ${items.length} catalog items (${shopable} shopable), ${heroes.length} active heroes`);
 
-  log('2/6 images');
+  log('2/5 images');
   const jobs = [];
   for (const i of items) if (i.image_remote) jobs.push({ rel: i.image, url: i.image_remote, kind: 'item', shopable: i.shopable });
   for (const h of heroes) {
@@ -287,7 +286,7 @@ async function main() {
   log(`   ${jobs.length - failedImages.length}/${jobs.length} images present`);
   for (const f of failedImages.slice(0, 10)) log(`   image failed: ${f.url}`);
 
-  log(`3/6 per-hero analytics (${heroes.length} heroes, sequential)`);
+  log(`3/5 per-hero analytics (${heroes.length} heroes, sequential)`);
   const analyticsSummary = [];
   for (const [n, h] of heroes.entries()) {
     const q = `hero_id=${h.id}`;
@@ -327,7 +326,7 @@ async function main() {
     log(`   [${n + 1}/${heroes.length}] ${h.name}: ${itemStats.length} items, ${itemStatsHigh.length} high-rank, ${abilityOrders.length} ability orders, ${itemPairs.length} pairs`);
   }
 
-  log('4/6 Zergggy match list (validation only)');
+  log('4/5 Zergggy match list (validation only)');
   const zHistory = await getJson(`${API}/v1/players/${ZERGGGY_ID}/match-history`);
   const zInfernus = zHistory
     .filter((m) => m.hero_id === VALIDATION_HERO_ID)
@@ -349,7 +348,7 @@ async function main() {
   });
   log(`   ${zInfernus.length} Infernus matches, ${zInfernus.filter((m) => m.real_matchmaking).length} real matchmaking`);
 
-  log(`5/6 Zergggy item purchases from his ${ZERGGGY_SAMPLE} most recent real Infernus matches`);
+  log(`5/5 Zergggy item purchases from his ${ZERGGGY_SAMPLE} most recent real Infernus matches`);
   const catalogIds = new Set(items.map((i) => i.id));
   const purchases = [];
   const skipped = [];
@@ -389,22 +388,6 @@ async function main() {
     skipped,
   });
 
-  log('6/6 user match history (personal insight only)');
-  const uHistory = await getJson(`${API}/v1/players/${USER_ID}/match-history`);
-  const uMatches = uHistory
-    .filter(isRealMatchmaking)
-    .sort((a, b) => b.start_time - a.start_time)
-    .map((m) => ({
-      match_id: m.match_id,
-      hero_id: m.hero_id,
-      start_time: m.start_time,
-      match_duration_s: m.match_duration_s,
-      net_worth: m.net_worth,
-      won: m.match_result === m.player_team,
-    }));
-  await writeJson('user/match-history.json', { account_id: USER_ID, matches: uMatches });
-  log(`   ${uMatches.length} standard matches`);
-
   await writeJson('meta.json', {
     fetched_at: new Date().toISOString(),
     api: API,
@@ -416,7 +399,6 @@ async function main() {
       heroes: heroes.length,
       zergggy_infernus_matches: zInfernus.length,
       zergggy_sampled_matches: purchases.length,
-      user_matches: uMatches.length,
       images: jobs.length - failedImages.length,
       images_failed: failedImages.length,
     },

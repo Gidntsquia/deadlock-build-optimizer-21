@@ -33,7 +33,6 @@ check('every analytics file has item stats and ability orders', emptyAnalytics.l
 const zerg = read<{ matches: { match_id: number; match_mode: number; items: unknown[] }[] }>(ZERGGGY_PURCHASES_FILE);
 const withPurchases = zerg.matches.filter((m) => m.items?.length > 0 && (m.match_mode === 1 || m.match_mode === 4));
 check('>= 20 Zergggy Infernus matches with purchase data', withPurchases.length >= 20, `${withPurchases.length}`);
-check('user match history snapshot present', existsSync(path.join(DATA, 'user', 'match-history.json')));
 
 // --- generator ---
 const run = (h: Hero) => generateBuilds({ hero: h, roster: heroes, items, analytics: read<HeroAnalytics>(`analytics/hero-${h.id}.json`) });

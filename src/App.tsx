@@ -3,8 +3,7 @@ import type { BuildItem, HeroAnalytics } from './types';
 import { loadCatalog, loadHeroAnalytics, loadJson, type Catalog } from './data/load';
 import { generateBuilds, WEIGHTS } from './generator/index';
 import { computeCoreSet, validateBuild, VALIDATION_HERO_ID, ZERGGGY_PURCHASES_FILE, type ZergggyPurchases } from './validation/zergggy';
-import { computeInsight, USER_HISTORY_FILE, type UserHistory } from './personal/insight';
-import { AbilityOrder, BuyList, HeroPicker, Img, InsightCard, ItemDetail, ValidationReport } from './components/parts';
+import { AbilityOrder, BuyList, HeroPicker, Img, ItemDetail, ValidationReport } from './components/parts';
 import { pct, souls } from './format';
 
 const DEFAULT_HERO_ID = 1; // Infernus
@@ -14,7 +13,6 @@ export default function App() {
   const [heroId, setHeroId] = useState(DEFAULT_HERO_ID);
   const [analytics, setAnalytics] = useState<HeroAnalytics | null>(null);
   const [zergggy, setZergggy] = useState<ZergggyPurchases | null>(null);
-  const [history, setHistory] = useState<UserHistory | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [buildIdx, setBuildIdx] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -24,7 +22,6 @@ export default function App() {
     loadCatalog().then(setCatalog, (e) => setError(String(e.message ?? e)));
     // Validation and personal data are optional extras: the builds render without them.
     loadJson<ZergggyPurchases>(ZERGGGY_PURCHASES_FILE).then(setZergggy, () => setZergggy(null));
-    loadJson<UserHistory>(USER_HISTORY_FILE).then(setHistory, () => setHistory(null));
   }, []);
 
   useEffect(() => {
@@ -52,7 +49,6 @@ export default function App() {
   const coreSet = useMemo(() => (catalog && zergggy && heroId === VALIDATION_HERO_ID ? computeCoreSet(zergggy, catalog.items) : null), [catalog, zergggy, heroId]);
   const validations = useMemo(() => (builds && coreSet ? builds.map((b) => validateBuild(b, coreSet)) : null), [builds, coreSet]);
 
-  const insight = useMemo(() => (history ? computeInsight(history, heroId) : null), [history, heroId]);
   const closeDetail = useCallback(() => setDetail(null), []);
   const closePicker = useCallback(() => setPickerOpen(false), []);
 
@@ -134,13 +130,11 @@ export default function App() {
             </div>
           </section>
 
-          {insight && <InsightCard insight={insight} hero={hero} build={build} />}
-
           <h2 className="section-title">Buy order</h2>
           <p className="small muted hint">
             Tap an item for its stats and why it was picked.{validation ? ' Green “Core” = in Zergggy’s core set (held-out check).' : ''}
           </p>
-          <BuyList build={build} itemsById={itemsById} validation={validation} insight={insight} onOpen={setDetail} />
+          <BuyList build={build} itemsById={itemsById} validation={validation} onOpen={setDetail} />
 
           <h2 className="section-title">Ability order</h2>
           <section className="card card-blue">

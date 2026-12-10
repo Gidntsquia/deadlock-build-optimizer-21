@@ -2,7 +2,6 @@ import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Build, BuildItem, Hero, Item, Phase, ScoreBreakdown } from '../types';
 import type { BuildValidation, CoreSet } from '../validation/zergggy';
 import { CORE_THRESHOLD, ORDER_WEIGHT, OVERLAP_WEIGHT, WIN_WEIGHT } from '../validation/zergggy';
-import type { PersonalInsight } from '../personal/insight';
 import { WEIGHTS } from '../generator/index';
 import { dataUrl } from '../data/load';
 import { cap, clock, pct, souls, statLine } from '../format';
@@ -68,17 +67,13 @@ export function BuyList({
   build,
   itemsById,
   validation,
-  insight,
   onOpen,
 }: {
   build: Build;
   itemsById: Map<number, Item>;
   validation: BuildValidation | null;
-  insight: PersonalInsight | null;
   onOpen: (it: BuildItem) => void;
 }) {
-  // Personal marker: the last purchase the user's median game pays for.
-  const lastAffordable = insight ? build.items.filter((it) => it.runningTotal <= insight.medianNetWorth).length : null;
   return (
     <div className="buy-list">
       {(['early', 'mid', 'late'] as Phase[]).map((phase) => {
@@ -132,11 +127,6 @@ export function BuyList({
                         )}
                       </button>
                     </li>
-                    {lastAffordable !== null && insight && it.order === lastAffordable && lastAffordable < build.items.length && (
-                      <li className="you-marker" data-testid="you-marker">
-                        Your median game ends about here ({souls(insight.medianNetWorth)} souls)
-                      </li>
-                    )}
                   </Fragment>
                 );
               })}
@@ -440,24 +430,6 @@ export function ValidationReport({ builds, validations, coreSet, activeId }: { b
         ))}
       </ul>
       <p className="small muted">✓ = recommended in the {activeBuild.name} build, ✗ = the generator missed it.</p>
-    </div>
-  );
-}
-
-export function InsightCard({ insight, hero, build }: { insight: PersonalInsight; hero: Hero; build: Build }) {
-  const affordable = build.items.filter((it) => it.runningTotal <= insight.medianNetWorth).length;
-  const total = build.items.length;
-  const scope = insight.scope === 'hero' ? `${insight.matches} ${hero.name} matches` : `${insight.matches} matches (all heroes — too few on ${hero.name})`;
-  return (
-    <div className="card insight" data-testid="insight">
-      <h3>Your games</h3>
-      <p className="small">
-        Across your {scope}, the median game lasts <strong>{Math.round(insight.medianDurationS / 60)} min</strong> and ends at{' '}
-        <strong>{souls(insight.medianNetWorth)} souls</strong> ({souls(insight.soulsPerMin)} per minute).{' '}
-        {affordable >= total
-          ? `That pays for all ${total} purchases of this build (${souls(build.totalSouls)} souls).`
-          : `That pays for the first ${affordable} of ${total} purchases — the line in the list marks where your typical game ends, so treat everything after it as a luxury.`}
-      </p>
     </div>
   );
 }
