@@ -1,6 +1,9 @@
-// Held-out validation against Zergggy (account 35187362) on Infernus.
+// Player checks: compare the generated builds with what three strong players actually buy.
+//   Zergggy (account 35187362) on Infernus - the score weights were tuned against this one
+//   Deathy  (account 87624911) on Lash     - never used for tuning
+//   Zergggy (account 35187362) on Mina     - other hero, same player as the tuning sample
 //
-// This is the only module that reads his snapshot (zergggy-infernus-purchases.json). It runs
+// This is the only module that reads the player snapshots (validation/*-purchases.json). It runs
 // after the builds exist and only measures them; nothing here flows back into the generator.
 
 import type { Build, Item } from '../types';
@@ -8,6 +11,25 @@ import type { Build, Item } from '../types';
 export const ZERGGGY_PURCHASES_FILE = 'validation/zergggy-infernus-purchases.json';
 export const ZERGGGY_MATCHES_FILE = 'validation/zergggy-infernus-matches.json';
 export const VALIDATION_HERO_ID = 1;
+
+export interface PlayerCheck {
+  id: string;
+  player: string;
+  heroId: number;
+  heroName: string;
+  file: string;
+  /** true when the score weights were tuned against this sample */
+  tuned: boolean;
+  /** agreement of the two builds with the numbers used before tuning (recorded, for reference) */
+  before: [number, number];
+  note: string;
+}
+
+export const CHECKS: PlayerCheck[] = [
+  { id: 'zergggy-infernus', player: 'Zergggy', heroId: 1, heroName: 'Infernus', file: ZERGGGY_PURCHASES_FILE, tuned: true, before: [0.421, 0.622], note: 'The score weights were tuned to raise this number, so it is an in-sample fit, not a held-out test.' },
+  { id: 'deathy-lash', player: 'Deathy', heroId: 31, heroName: 'Lash', file: 'validation/deathy-lash-purchases.json', tuned: false, before: [0.387, 0.596], note: 'A different player and hero from the ones the weights were tuned on, so this is the cleanest held-out test.' },
+  { id: 'zergggy-mina', player: 'Zergggy', heroId: 63, heroName: 'Mina', file: 'validation/zergggy-mina-purchases.json', tuned: false, before: [0.59, 0.568], note: 'A different hero, but the same player the weights were tuned on, so it is only partly independent.' },
+];
 
 /** An item is "core" when it appears in at least this share of sampled matches (wins weighted). */
 export const CORE_THRESHOLD = 0.3;
@@ -29,7 +51,7 @@ export interface ZergggyPurchases {
     net_worth: number;
     items: { item_id: number; game_time_s: number; sold_time_s: number }[];
   }[];
-  skipped: { match_id: number; reason: string }[];
+  skipped?: { match_id: number; reason: string }[];
 }
 
 export interface CoreItem {
@@ -46,7 +68,7 @@ export interface CoreSet {
   sampleSize: number;
   wins: number;
   core: CoreItem[];
-  /** items he bought in under 30% of matches: experiments, excluded */
+  /** items the player bought in under 30% of matches: experiments, excluded */
   experiments: CoreItem[];
 }
 
@@ -92,7 +114,7 @@ export function computeCoreSet(data: ZergggyPurchases, items: Item[]): CoreSet {
 
 export interface BuildValidation {
   buildId: string;
-  /** itemId -> is it in his core set */
+  /** itemId -> is it in the player's core set */
   isCore: Record<number, boolean>;
   shared: number[];
   /** core items the build did not recommend */

@@ -1,19 +1,20 @@
-// Every number the scoring function uses lives here. Nothing in this file (or in this
-// folder) is derived from, or tuned against, any individual player's matches.
+// Every number the scoring function uses lives here. The nine score weights and the
+// archetype category / slot-fit numbers were later adjusted by hand from a tuning search
+// (see README, "Tuning"); the code in this folder still reads aggregate data only.
 
 import type { ArchetypeId, Phase, ScoreBreakdown, SlotType } from '../types';
 
 /** Weights of the nine score terms. They sum to 1; each term is normalised to 0..1. */
 export const WEIGHTS: ScoreBreakdown = {
-  winRate: 0.2,
-  usage: 0.18,
-  statValue: 0.16,
-  kitSynergy: 0.12,
-  slotFit: 0.08,
-  effects: 0.05,
-  threshold: 0.06,
-  phaseFit: 0.08,
-  pairing: 0.07,
+  winRate: 0.089,
+  usage: 0.297,
+  statValue: 0.04,
+  kitSynergy: 0.105,
+  slotFit: 0.065,
+  effects: 0.105,
+  threshold: 0.089,
+  phaseFit: 0.065,
+  pairing: 0.145,
 };
 
 /** Shrinkage strengths (pseudo-matches) for small samples. */
@@ -137,16 +138,16 @@ export const ARCHETYPES: Record<ArchetypeId, Archetype> = {
     id: 'gun',
     name: 'Gun',
     primarySlot: 'weapon',
-    categoryWeights: { gun: 1, spirit: 0.35, tank: 0.7, utility: 0.5 },
-    slotFit: { weapon: 1, vitality: 0.6, spirit: 0.25 },
+    categoryWeights: { gun: 1, spirit: 0.52, tank: 0.58, utility: 0.56 },
+    slotFit: { weapon: 1, vitality: 0.49, spirit: 0.36 },
     thresholdWeights: { weapon: 1, vitality: 0.6, spirit: 0.35 },
   },
   spirit: {
     id: 'spirit',
     name: 'Spirit',
     primarySlot: 'spirit',
-    categoryWeights: { gun: 0.35, spirit: 1, tank: 0.7, utility: 0.5 },
-    slotFit: { weapon: 0.25, vitality: 0.6, spirit: 1 },
+    categoryWeights: { gun: 0.52, spirit: 1, tank: 0.58, utility: 0.56 },
+    slotFit: { weapon: 0.36, vitality: 0.49, spirit: 1 },
     thresholdWeights: { weapon: 0.35, vitality: 0.6, spirit: 1 },
   },
 };

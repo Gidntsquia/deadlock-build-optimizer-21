@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { BuildItem, HeroAnalytics } from './types';
 import { loadCatalog, loadHeroAnalytics, loadJson, type Catalog } from './data/load';
 import { generateBuilds, WEIGHTS } from './generator/index';
-import { computeCoreSet, validateBuild, VALIDATION_HERO_ID, ZERGGGY_PURCHASES_FILE, type ZergggyPurchases } from './validation/zergggy';
-import { AbilityOrder, BuyList, HeroPicker, Img, ItemDetail, ValidationReport } from './components/parts';
+import { CHECKS, computeCoreSet, validateBuild, type ZergggyPurchases } from './validation/zergggy';
+import { AbilityOrder, BuyList, CheckSummary, HeroPicker, Img, ItemDetail, ValidationReport } from './components/parts';
 import { pct, souls } from './format';
 
 const DEFAULT_HERO_ID = 1; // Infernus
@@ -12,7 +12,8 @@ export default function App() {
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [heroId, setHeroId] = useState(DEFAULT_HERO_ID);
   const [analytics, setAnalytics] = useState<HeroAnalytics | null>(null);
-  const [zergggy, setZergggy] = useState<ZergggyPurchases | null>(null);
+  const [purchases, setPurchases] = useState<Record<string, ZergggyPurchases>>({});
+  const [checkAnalytics, setCheckAnalytics] = useState<Record<number, HeroAnalytics>>({});
   const [error, setError] = useState<string | null>(null);
   const [buildIdx, setBuildIdx] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -20,8 +21,11 @@ export default function App() {
 
   useEffect(() => {
     loadCatalog().then(setCatalog, (e) => setError(String(e.message ?? e)));
-    // Validation and personal data are optional extras: the builds render without them.
-    loadJson<ZergggyPurchases>(ZERGGGY_PURCHASES_FILE).then(setZergggy, () => setZergggy(null));
+    // Player-check data is an optional extra: the builds render without it.
+    for (const c of CHECKS) {
+      loadJson<ZergggyPurchases>(c.file).then((p) => setPurchases((s) => ({ ...s, [c.id]: p })), () => undefined);
+      loadHeroAnalytics(c.heroId).then((a) => setCheckAnalytics((s) => ({ ...s, [c.heroId]: a })), () => undefined);
+    }
   }, []);
 
   useEffect(() => {
@@ -45,9 +49,25 @@ export default function App() {
     return generateBuilds({ hero, roster: catalog.heroes, items: catalog.items, analytics });
   }, [catalog, hero, analytics]);
 
-  // Step 2 (after generation, Infernus only): held-out comparison with Zergggy.
-  const coreSet = useMemo(() => (catalog && zergggy && heroId === VALIDATION_HERO_ID ? computeCoreSet(zergggy, catalog.items) : null), [catalog, zergggy, heroId]);
+  // Step 2 (after generation): comparison with a player's real purchases, for the heroes that have a check.
+  const check = CHECKS.find((c) => c.heroId === heroId) ?? null;
+  const checkData = check ? purchases[check.id] : undefined;
+  const coreSet = useMemo(() => (catalog && checkData ? computeCoreSet(checkData, catalog.items) : null), [catalog, checkData]);
   const validations = useMemo(() => (builds && coreSet ? builds.map((b) => validateBuild(b, coreSet)) : null), [builds, coreSet]);
+
+  // The summary shown on every hero's page: all three checks, each on its own hero's builds.
+  const summary = useMemo(() => {
+    if (!catalog) return [];
+    return CHECKS.flatMap((c) => {
+      const data = purchases[c.id];
+      const a = checkAnalytics[c.heroId];
+      const h = catalog.heroes.find((x) => x.id === c.heroId);
+      if (!data || !a || !h) return [];
+      const core = computeCoreSet(data, catalog.items);
+      const rows = generateBuilds({ hero: h, roster: catalog.heroes, items: catalog.items, analytics: a }).map((b) => ({ name: b.name, size: b.items.length, v: validateBuild(b, core) }));
+      return [{ check: c, core, rows }];
+    });
+  }, [catalog, purchases, checkAnalytics]);
 
   const closeDetail = useCallback(() => setDetail(null), []);
   const closePicker = useCallback(() => setPickerOpen(false), []);
@@ -122,19 +142,19 @@ export default function App() {
               <span className="chip">{souls(build.totalSouls)} souls total</span>
               {validation ? (
                 <span className="chip chip-accent" data-testid="agreement-chip">
-                  {pct(validation.agreement)} agreement with Zergggy
+                  {pct(validation.agreement)} agreement with {check!.player}
                 </span>
               ) : (
-                <span className="chip">Zergggy check: Infernus only</span>
+                <span className="chip">Player checks: {CHECKS.map((c) => c.heroName).join(', ')}</span>
               )}
             </div>
           </section>
 
           <h2 className="section-title">Buy order</h2>
           <p className="small muted hint">
-            Tap an item for its stats and why it was picked.{validation ? ' Green “Core” = in Zergggy’s core set (held-out check).' : ''}
+            Tap an item for its stats and why it was picked.{validation && check ? ` Green “Core” = in ${check.player}’s core set${check.tuned ? ' (weights tuned to it)' : ''}.` : ''}
           </p>
-          <BuyList build={build} itemsById={itemsById} validation={validation} onOpen={setDetail} />
+          <BuyList build={build} itemsById={itemsById} validation={validation} player={check?.player ?? ''} onOpen={setDetail} />
 
           <h2 className="section-title">Ability order</h2>
           <section className="card card-blue">
@@ -143,11 +163,12 @@ export default function App() {
 
           <h2 className="section-title">Validation report</h2>
           <section className="card">
-            {validations && coreSet ? (
-              <ValidationReport builds={builds} validations={validations} coreSet={coreSet} activeId={build.id} />
+            <CheckSummary summary={summary} currentHeroId={heroId} onPick={(id) => { setHeroId(id); setBuildIdx(0); }} />
+            {validations && coreSet && check ? (
+              <ValidationReport builds={builds} validations={validations} coreSet={coreSet} activeId={build.id} check={check} />
             ) : (
-              <p className="small muted">
-                The held-out comparison with Zergggy only exists for Infernus. {hero.name}'s builds use the same generator, unvalidated.
+              <p className="small muted" data-testid="no-check">
+                There is no player check for {hero.name}. Its builds use the same generator, unchecked.
               </p>
             )}
           </section>
@@ -191,7 +212,7 @@ export default function App() {
           }}
         />
       )}
-      {detail && detailItem && <ItemDetail entry={detail} item={detailItem} itemsById={itemsById} coreSet={coreSet} onClose={closeDetail} />}
+      {detail && detailItem && <ItemDetail entry={detail} item={detailItem} itemsById={itemsById} coreSet={coreSet} check={check} onClose={closeDetail} />}
     </main>
   );
 }

@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Build, BuildItem, Hero, Item, Phase, ScoreBreakdown } from '../types';
-import type { BuildValidation, CoreSet } from '../validation/zergggy';
+import type { BuildValidation, CoreSet, PlayerCheck } from '../validation/zergggy';
 import { CORE_THRESHOLD, ORDER_WEIGHT, OVERLAP_WEIGHT, WIN_WEIGHT } from '../validation/zergggy';
 import { WEIGHTS } from '../generator/index';
 import { dataUrl } from '../data/load';
@@ -67,11 +67,13 @@ export function BuyList({
   build,
   itemsById,
   validation,
+  player,
   onOpen,
 }: {
   build: Build;
   itemsById: Map<number, Item>;
   validation: BuildValidation | null;
+  player: string;
   onOpen: (it: BuildItem) => void;
 }) {
   return (
@@ -121,7 +123,7 @@ export function BuyList({
                           )}
                         </span>
                         {core !== null && (
-                          <span className={`badge ${core ? 'badge-core' : 'badge-notcore'}`} data-core={core ? 'yes' : 'no'} title={core ? "In Zergggy's core set" : "Not in Zergggy's core set"}>
+                          <span className={`badge ${core ? 'badge-core' : 'badge-notcore'}`} data-core={core ? 'yes' : 'no'} title={core ? `In ${player}'s core set` : `Not in ${player}'s core set`}>
                             {core ? '✓ Core' : 'Not core'}
                           </span>
                         )}
@@ -169,12 +171,14 @@ export function ItemDetail({
   item,
   itemsById,
   coreSet,
+  check,
   onClose,
 }: {
   entry: BuildItem;
   item: Item;
   itemsById: Map<number, Item>;
   coreSet: CoreSet | null;
+  check: PlayerCheck | null;
   onClose: () => void;
 }) {
   const core = coreSet ? [...coreSet.core, ...coreSet.experiments].find((c) => c.itemId === item.id) : undefined;
@@ -278,13 +282,13 @@ export function ItemDetail({
           </p>
         </div>
 
-        {coreSet && (
+        {coreSet && check && (
           <>
-            <h3 className="sub">Held-out check</h3>
+            <h3 className="sub">{check.player} check</h3>
             <p className="small">
               {core
-                ? `Zergggy bought this in ${core.matches} of his ${coreSet.sampleSize} sampled Infernus matches (${pct(core.frequency)} win-weighted), usually around ${clock(core.medianBuyTimeS)}. ${core.frequency >= CORE_THRESHOLD ? 'It is part of his core set.' : 'That is under 30%, so it counts as an experiment, not core.'}`
-                : `Zergggy did not buy this in any of his ${coreSet.sampleSize} sampled Infernus matches.`}
+                ? `${check.player} bought this in ${core.matches} of ${coreSet.sampleSize} sampled ${check.heroName} matches (${pct(core.frequency)} win-weighted), usually around ${clock(core.medianBuyTimeS)}. ${core.frequency >= CORE_THRESHOLD ? `It is part of ${check.player}'s core set.` : 'That is under 30%, so it counts as an experiment, not core.'}`
+                : `${check.player} did not buy this in any of ${coreSet.sampleSize} sampled ${check.heroName} matches.`}
             </p>
           </>
         )}
@@ -382,15 +386,65 @@ export function AbilityOrder({ hero, build }: { hero: Hero; build: Build }) {
   );
 }
 
-export function ValidationReport({ builds, validations, coreSet, activeId }: { builds: Build[]; validations: BuildValidation[]; coreSet: CoreSet; activeId: string }) {
+export interface CheckSummaryRow {
+  check: PlayerCheck;
+  core: CoreSet;
+  rows: { name: string; size: number; v: BuildValidation }[];
+}
+
+/** All player checks at a glance; shown on every hero's page. */
+export function CheckSummary({ summary, currentHeroId, onPick }: { summary: CheckSummaryRow[]; currentHeroId: number; onPick: (heroId: number) => void }) {
+  if (!summary.length) return null;
+  return (
+    <div className="check-summary" data-testid="check-summary">
+      <p className="small">
+        How well does the generator do? Its builds are made from aggregate data and compared with what strong players actually buy. Tap a row to open
+        that hero.
+      </p>
+      <ul className="check-rows">
+        {summary.map(({ check, core, rows }) => (
+          <li key={check.id}>
+            <button className={`check-row ${check.heroId === currentHeroId ? 'is-active' : ''}`} onClick={() => onPick(check.heroId)} data-check={check.id}>
+              <span className="check-title">
+                {check.player}’s {check.heroName}
+                <span className={`badge ${check.tuned ? 'badge-notcore' : 'badge-core'}`}>{check.tuned ? 'Tuned on' : 'Not tuned on'}</span>
+              </span>
+              <span className="check-scores">
+                {rows.map((r, i) => (
+                  <span key={r.name} className="check-score">
+                    <span className="muted small">{r.name}</span>
+                    <span className="check-num" data-testid="check-agreement">
+                      {pct(r.v.agreement)}
+                    </span>
+                    <span className="muted small">
+                      {r.v.shared.length} of {core.core.length} core · was {pct(check.before[i] ?? 0)}
+                    </span>
+                  </span>
+                ))}
+              </span>
+              <span className="muted small">
+                {core.sampleSize} matches, {core.wins} wins. {check.note}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="small muted">“Was” = the score with the weights used before tuning.</p>
+    </div>
+  );
+}
+
+export function ValidationReport({ builds, validations, coreSet, activeId, check }: { builds: Build[]; validations: BuildValidation[]; coreSet: CoreSet; activeId: string; check: PlayerCheck }) {
   const active = validations.find((v) => v.buildId === activeId) ?? validations[0];
   const activeBuild = builds.find((b) => b.id === active.buildId)!;
   const inBuild = new Set(activeBuild.items.map((i) => i.itemId));
   return (
     <div className="validation" data-testid="validation-report">
+      <h3 className="sub">
+        {check.player}’s {check.heroName} in detail
+      </h3>
       <p className="small">
-        How well did the generator do? The builds above were made from aggregate data only. Afterwards they are compared with what top player Zergggy
-        actually buys on Infernus. His matches are a held-out test set: they never feed the generator.
+        {check.note} Before tuning the builds scored {pct(check.before[0])} and {pct(check.before[1])}.
       </p>
       <div className="score-cards">
         {validations.map((v) => {
@@ -410,11 +464,11 @@ export function ValidationReport({ builds, validations, coreSet, activeId }: { b
       </div>
       <p className="small muted">
         Agreement = {OVERLAP_WEIGHT} × item overlap + {ORDER_WEIGHT} × buy-order agreement. Overlap is the F1 of “share of the build that is core” (
-        {pct(active.precision)}) and “share of his core set the build contains” ({pct(active.recall)}). Order agreement is the share of shared-item pairs
-        the build lists in the same order he buys them.
+        {pct(active.precision)}) and “share of the core set the build contains” ({pct(active.recall)}). Order agreement is the share of shared-item pairs
+        the build lists in the same order the player buys them.
       </p>
       <h3 className="sub">
-        His core set ({coreSet.core.length} items, {coreSet.sampleSize} matches, {coreSet.wins} wins)
+        {check.player}’s core set ({coreSet.core.length} items, {coreSet.sampleSize} matches, {coreSet.wins} wins)
       </h3>
       <p className="small muted">
         Core = bought in ≥{pct(CORE_THRESHOLD)} of sampled matches, wins weighted ×{WIN_WEIGHT}. The {coreSet.experiments.length} items below that line are

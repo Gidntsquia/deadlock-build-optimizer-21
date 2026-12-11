@@ -1093,3 +1093,49 @@ details summary {
     border-radius: 8px;
   }
 }
+
+/* Player-check summary: one row per player + hero */
+.check-rows {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.check-row {
+  width: 100%;
+  min-height: 44px;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: var(--panel-2);
+  border: 2px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.check-row.is-active {
+  border-color: var(--teal);
+}
+.check-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-weight: 700;
+}
+.check-scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.check-score {
+  display: grid;
+  min-width: 0;
+}
+.check-num {
+  font-size: 1.35rem;
+  font-weight: 800;
+}

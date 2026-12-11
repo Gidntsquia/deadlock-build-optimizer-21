@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Hero, HeroAnalytics, Item } from '../src/types';
 import { generateBuilds } from '../src/generator/index';
-import { computeCoreSet, validateBuild, ZERGGGY_PURCHASES_FILE } from '../src/validation/zergggy';
+import { CHECKS, computeCoreSet, validateBuild, ZERGGGY_PURCHASES_FILE } from '../src/validation/zergggy';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'public', 'data');
@@ -84,6 +84,13 @@ const core = computeCoreSet(read(ZERGGGY_PURCHASES_FILE), items);
 const vals = run(infernus).map((b) => validateBuild(b, core));
 check('validation yields an agreement % per Infernus build', vals.length >= 2 && vals.every((v) => v.agreement >= 0 && v.agreement <= 1), vals.map((v) => `${(v.agreement * 100).toFixed(1)}%`).join(', '));
 check('core set uses the >=30% rule', core.core.every((c) => c.frequency >= 0.3) && core.experiments.every((c) => c.frequency < 0.3), `${core.core.length} core, ${core.experiments.length} experiments`);
+for (const c of CHECKS) {
+  const h = heroes.find((x) => x.id === c.heroId)!;
+  const data = read<{ account_id: number; hero_id: number; matches: unknown[] }>(c.file);
+  const cs = computeCoreSet(read(c.file), items);
+  const vs = run(h).map((b) => validateBuild(b, cs));
+  check(`player check ${c.player} on ${c.heroName}: >= 20 matches of the right hero, an agreement % per build`, data.hero_id === c.heroId && data.matches.length >= 20 && vs.length >= 2 && vs.every((v) => v.agreement > 0 && v.agreement <= 1), `${data.matches.length} matches; ${vs.map((v) => `${(v.agreement * 100).toFixed(1)}%`).join(', ')}`);
+}
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
 process.exit(failed ? 1 : 0);

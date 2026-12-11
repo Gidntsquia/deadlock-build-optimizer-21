@@ -1,6 +1,6 @@
 # Deadlock Build Optimizer
 
-A phone-first web app that generates item builds and an ability level-up order for any Deadlock hero from deadlock-api.com aggregate data. It opens on Infernus. For Infernus it also checks its own builds against what the top player Zergggy actually buys, as a held-out test.
+A phone-first web app that generates item builds and an ability level-up order for any Deadlock hero from deadlock-api.com aggregate data. It opens on Infernus. It also checks its own builds against what strong players actually buy: Zergggy on Infernus (the score weights were later tuned against this one, see "Tuning"), Deathy on Lash and Zergggy on Mina.
 
 React 18 + Vite + TypeScript. Static: no backend, database, login or paid service.
 
@@ -18,7 +18,7 @@ Other commands:
 | --- | --- |
 | `npm run build` | Type-checks and builds the static site into `dist/` (works with no network) |
 | `npm run preview` | Serves `dist/` |
-| `npm run generate` | Prints the Infernus builds, a build hash and the Zergggy agreement |
+| `npm run generate` | Prints the Infernus builds, a build hash and the Zergggy agreement (`npm run generate -- Lash` or `-- Mina` for the other two checks) |
 | `npm run generate -- Haze` / `-- 13` / `-- all` | Same for another hero (name or id), or one line per hero |
 | `npm test` | Offline checks of the snapshots, the generator on all heroes, determinism, and the generator/validation separation |
 
@@ -38,6 +38,8 @@ All under `public/data/` (17 MB), read by the app at runtime; the app makes no o
 | `img/` | item, hero and ability images, downloaded so the app works offline |
 | `validation/zergggy-infernus-matches.json` | Zergggy's full Infernus match list (496 matches, 403 of them real matchmaking) |
 | `validation/zergggy-infernus-purchases.json` | item purchases with timestamps from his 30 most recent real-matchmaking Infernus matches |
+| `validation/deathy-lash-purchases.json` | the same for Deathy (account 87624911) on Lash; written by `scripts/test-player.ts`, not by `npm run fetch-data` |
+| `validation/zergggy-mina-purchases.json` | the same for Zergggy on Mina; written by `scripts/test-player.ts` |
 | `meta.json` | fetch time and counts |
 
 ## Scoring function
@@ -50,15 +52,15 @@ An item's score is a weighted sum of nine terms, each scaled to 0..1:
 
 | Term | Weight | Input | How it is computed |
 | --- | --- | --- | --- |
-| Win rate | 0.20 | item-stats | Win rate minus the usage-weighted average win rate of the same tier. +4 points = full score, -4 = zero. High-rank win rate is used, pulled toward the all-rank rate with 400 pseudo-matches. |
-| Usage | 0.18 | item-stats | Square root of the item's match share on this hero (average of all-rank and high-rank share). |
-| Stats per soul | 0.16 | assets item stats | Each stat line is priced in souls (table in `config.ts`), weighted by how much the build type wants that kind of stat, multiplied by the kit multiplier, then divided by what you pay. Conditional stats count half. Scaled against the 90th percentile item. |
-| Kit synergy | 0.12 | assets hero data | How much the hero's kit raises or lowers the item's stat value (see below), plus a small bonus for on-hit bullet effects on fast-firing guns. |
-| Build-type fit | 0.08 | assets | Item's shop slot against the build type (own slot 1, vitality 0.6, other 0.25). |
-| Passive / active | 0.05 | assets | 0.4 base, +0.3 for a passive, +0.3 for an active (only +0.1 once two actives are owned; at most 4 actives). |
-| Investment bonus | 0.06 | assets hero data | Value of the slot's soul-investment bonus this purchase reaches (the hero's own threshold table), per soul paid. |
-| Game phase | 0.08 | item-stats | 1 when the item's average buy time is inside the phase window, falling to 0 over 7 minutes outside it. |
-| Pairing | 0.07 | item-permutation-stats | With the items already picked: half is whether the pair wins more than the two items alone (+3 points = full), half is how often they are bought together. |
+| Win rate | 0.089 | item-stats | Win rate minus the usage-weighted average win rate of the same tier. +4 points = full score, -4 = zero. High-rank win rate is used, pulled toward the all-rank rate with 400 pseudo-matches. |
+| Usage | 0.297 | item-stats | Square root of the item's match share on this hero (average of all-rank and high-rank share). |
+| Stats per soul | 0.04 | assets item stats | Each stat line is priced in souls (table in `config.ts`), weighted by how much the build type wants that kind of stat, multiplied by the kit multiplier, then divided by what you pay. Conditional stats count half. Scaled against the 90th percentile item. |
+| Kit synergy | 0.105 | assets hero data | How much the hero's kit raises or lowers the item's stat value (see below), plus a small bonus for on-hit bullet effects on fast-firing guns. |
+| Build-type fit | 0.065 | assets | Item's shop slot against the build type (own slot 1, vitality 0.49, other 0.36). |
+| Passive / active | 0.105 | assets | 0.4 base, +0.3 for a passive, +0.3 for an active (only +0.1 once two actives are owned; at most 4 actives). |
+| Investment bonus | 0.089 | assets hero data | Value of the slot's soul-investment bonus this purchase reaches (the hero's own threshold table), per soul paid. |
+| Game phase | 0.065 | item-stats | 1 when the item's average buy time is inside the phase window, falling to 0 over 7 minutes outside it. |
+| Pairing | 0.145 | item-permutation-stats | With the items already picked: half is whether the pair wins more than the two items alone (+3 points = full), half is how often they are bought together. |
 
 **Kit profile (the hero-specific part).** From the hero's assets data, each compared with the median of all 42 heroes: bullets per second, seconds to empty a clip, bullet damage growth per level, spirit growth per level, total spirit scaling on the four abilities, number of duration- and range-scaled ability effects, average cooldown, ability charges, and whether an ability builds up from weapon hits and scales with spirit. These become multipliers on eight stat groups (weapon damage, fire rate, ammo, spirit power, duration, range, cooldown, charges), each clamped so no one stat dominates. For Infernus this comes out as: fire rate +54% and ammo +38% (Afterburn builds from bullet hits, and his gun fires 9.5 bullets/s against a median 5.4), weapon damage -15% (low damage growth per level), spirit power +2%. In the spirit build, fire rate and ammo also count as spirit stats because they apply Afterburn.
 
@@ -74,7 +76,7 @@ Rules: at least 6 items from the build's own slot and 3 vitality items; at least
 
 **Ability order.** From ability-order-stats. Exact 16-step sequences are fragmented, so the order is built step by step: at each step, look at all recorded sequences that have the same points in each ability so far and take the next ability with the most win-weighted support. Close calls tilt (factor 0.2) toward abilities that fit the build type. The app shows unlock order, max order and every upgrade tier (1, 2 and 5 ability points).
 
-## Zergggy validation (held-out)
+## Zergggy validation (tuned against, no longer held-out)
 
 Code: `src/validation/zergggy.ts`, the only module that reads his snapshot. It runs after the builds exist and only measures them. The generator folder never mentions his data (`grep -rniE "zergggy|35187362|validation" src/generator` prints nothing, and `npm test` checks it).
 
@@ -88,10 +90,29 @@ Result on the included snapshot:
 
 | Build | Agreement | Overlap | Order | Core items in build |
 | --- | --- | --- | --- | --- |
-| Gun Damage | 42.1% | 31.6% | 66.7% | 6 of 16 |
-| Spirit / Afterburn | 62.2% | 52.6% | 84.4% | 10 of 16 |
+| Gun Damage | 73.7% (was 42.1%) | 68.4% | 85.9% | 13 of 16 |
+| Spirit / Afterburn | 78.9% (was 62.2%) | 73.7% | 91.2% | 14 of 16 |
 
-Read this as "how well did the generator do". The weights were fixed before any agreement number was computed and have not been changed since. The main misses are his defensive and anti-heal picks (Healbane, Spirit Shielding, Grit, Toxic Bullets, Escalating Exposure, Warp Stone), which the stat-price model undervalues. The app shows a core / not-core badge on every Infernus item, the agreement per build, and the full core list with hits and misses.
+### Tuning
+
+The first version of the weights was fixed before any agreement number was computed and scored 42.1% / 62.2%. At the owner's request the numbers were then adjusted to raise agreement, which the original spec forbade. What that means:
+
+- `scripts/tune.ts` ran a random search (2,500 steps, seed 1) over the nine score weights (each kept at 0.05 or more before normalising) and four archetype numbers (vitality slot fit, off-slot fit, tank / utility / off-category stat weights), maximising the mean agreement of the two Infernus builds. The winning values were copied into `src/generator/config.ts` by hand.
+- **The agreement numbers above are now an in-sample fit, not a held-out test.** They say how closely the generator can be made to imitate 30 of Zergggy's Infernus matches, not how good the builds are. Expect them to be optimistic.
+- The fit moved weight from win rate and stat value (0.20 and 0.16 before) to usage and pairing (0.18 and 0.07 before). Every hero's builds changed, not just Infernus's, and only Lash and Mina have a check besides Infernus.
+- At run time the generator still reads only aggregate snapshots, and the generator folder still has no reference to his data. The influence is through the chosen numbers.
+- Still missed in both builds: Healbane, Spirit Shielding, Grit, Extra Regen, Headshot Booster, Headhunter.
+
+### The other two checks
+
+The same measurement, run on two samples the tuning search never read (30 most recent real-matchmaking matches each, fetched 2026-12-11 by `npx tsx scripts/test-player.ts <account_id> <hero_id> <file>`). The app shows all three on every hero's page.
+
+| Check | Sample | Gun Damage | Spirit |
+| --- | --- | --- | --- |
+| Deathy's Lash | 30 matches, 12 wins, 16 core items | 69.4% (was 38.7%) | 67.7% (was 59.6%) |
+| Zergggy's Mina | 30 matches, 21 wins, 20 core items | 77.9% (was 59.0%) | 81.8% (was 56.8%) |
+
+"Was" is the score with the weights used before tuning. Deathy's Lash is the cleanest held-out test: a different player and a different hero. Zergggy's Mina is only partly independent, because it is the same player the weights were tuned on and his Mina and Infernus core sets share several items.
 
 ## Judgment calls
 
@@ -106,10 +127,10 @@ Read this as "how well did the generator do". The weights were fixed before any 
 9. **Win weighting** in the core set is 1.5 for a win. The spec asks to weight wins but gives no number.
 10. **Agreement formula** (F1 overlap, 70/30 with order) is my choice; the spec asks only for overlap plus order.
 11. **Two build types for every hero** (gun and spirit) rather than hand-written per-hero archetypes, so the same code covers all heroes.
-12. **Stat prices, phase budgets, phase windows and the kit clamps** are hand-set estimates from shop prices and normal game pacing. None were tuned against any player's matches.
+12. **Stat prices, phase budgets, phase windows and the kit clamps** are hand-set estimates from shop prices and normal game pacing. These were not tuned; the score weights and archetype numbers were (see "Tuning").
 13. **16 purchases per build** (5 + 5 + 6), above the required 12, so the late game is covered.
-14. **Validation is Infernus-only.** Other heroes show "Infernus only" instead of badges.
-15. **No personalization.** The spec's "your games" insight was built and then removed at the owner's request, together with the match-history snapshot it read. The app now uses no individual player's data except Zergggy's, and that only for validation.
+14. **Three player checks.** Infernus (Zergggy), Lash (Deathy) and Mina (Zergggy) show core badges and a detailed report. A summary of all three is on every hero's page; heroes without a check show the summary only.
+15. **No personalization.** The spec's "your games" insight was built and then removed at the owner's request, together with the match-history snapshot it read. The app now uses no individual player's data except Zergggy's and Deathy's, and that only for the checks.
 16. **Images are stored locally** (2 of 457 failed to download; the app falls back to the remote URL for those when online).
 17. **Statlocker** was not accessed.
 18. **Clock times** in the app are shown in US Eastern time.

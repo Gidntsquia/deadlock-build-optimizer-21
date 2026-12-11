@@ -1,4 +1,4 @@
-// CLI: run the generator (and, for Infernus, the held-out validation) on the snapshots.
+// CLI: run the generator (and the player check, for the heroes that have one) on the snapshots.
 //   npm run generate            -> Infernus
 //   npm run generate -- 13      -> hero id 13
 //   npm run generate -- all     -> every hero, one line each
@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Hero, HeroAnalytics, Item } from '../src/types';
 import { generateBuilds } from '../src/generator/index';
-import { computeCoreSet, validateBuild, VALIDATION_HERO_ID, ZERGGGY_PURCHASES_FILE } from '../src/validation/zergggy';
+import { CHECKS, computeCoreSet, validateBuild } from '../src/validation/zergggy';
 
 const DATA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'data');
 const read = <T>(rel: string): T => JSON.parse(readFileSync(path.join(DATA, rel), 'utf8')) as T;
@@ -45,9 +45,10 @@ if (arg === 'all') {
   }
   console.log('\nkit: ' + builds[0].kitNotes.join('\n     '));
   console.log(`\nbuild hash: ${hash(builds)}`);
-  if (hero.id === VALIDATION_HERO_ID && process.argv[3] !== '--no-validation') {
-    const core = computeCoreSet(read(ZERGGGY_PURCHASES_FILE), items);
-    console.log(`\nZergggy core set (${core.sampleSize} matches, ${core.wins} wins): ${core.core.map((c) => `${c.name} ${(c.frequency * 100).toFixed(0)}%`).join(', ')}`);
+  const playerCheck = CHECKS.find((c) => c.heroId === hero.id);
+  if (playerCheck && process.argv[3] !== '--no-validation') {
+    const core = computeCoreSet(read(playerCheck.file), items);
+    console.log(`\n${playerCheck.player} core set (${core.sampleSize} matches, ${core.wins} wins): ${core.core.map((c) => `${c.name} ${(c.frequency * 100).toFixed(0)}%`).join(', ')}`);
     for (const b of builds) {
       const v = validateBuild(b, core);
       console.log(
